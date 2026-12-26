@@ -44,18 +44,28 @@ footer{font-size:11px;color:#777;margin-top:10px}
 @media print{body{display:block;height:auto;background:#fff}aside{display:none}main{padding:0;overflow:visible}
 .sheet{zoom:1;margin:0;page:land;break-after:page}.sheet.p{page:port}.sheet:last-child{break-after:auto}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.bar{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px}
+.bar2{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:12px}
+dialog{width:min(900px,96vw);max-height:88vh;border:0;border-radius:8px;padding:16px}dialog::backdrop{background:rgba(0,0,0,.5)}
+.head{display:flex;gap:8px;margin-bottom:10px}
+dialog td,dialog th{height:auto;padding:8px;border:0;border-bottom:1px solid #ddd;vertical-align:top}
+.scroll{overflow:auto;max-height:60vh}.scroll table{min-width:620px}
+@media print{dialog{display:none}}
 </style></head><body>
 <aside>
 <header><h1>Surat pengeluaran barang</h1>
-<button class="main" onclick="print()">Cetak / simpan PDF</button>
-<button onclick="simpan()">Simpan data</button>
-<label class="btn" style="display:inline-block;margin:0">Buka data<input type="file" accept=".json" hidden onchange="buka(this)"></label>
-<button onclick="baru()">Kosongkan</button>
-<div id="msg" style="color:#a40000;font-size:12px"></div><div id="cloud" style="margin-top:8px"></div></header>
+<div class="bar"><button class="main" onclick="kirim()">Simpan</button><button onclick="buku()">Data tersimpan</button><button onclick="print()">Cetak PDF</button></div>
+<div class="bar2"><span id="info" role="status"></span><button onclick="baru()">Surat baru</button></div>
+<div id="msg" style="color:#a40000;font-size:12px"></div></header>
 <div id="form"></div>
 <footer>(S) Dibuat oleh Sulfikar</footer>
 </aside>
 <main id="out"></main>
+<dialog id="buku" aria-label="Data tersimpan">
+<div class="head"><input id="cari" type="search" placeholder="Cari nomor, tujuan, barang, atau pengemudi" oninput="tabel()" aria-label="Cari"><button onclick="$('#buku').close()">Tutup</button></div>
+<div class="scroll" id="isi"></div>
+<div class="bar2"><span>Cadangan file:</span><span><button onclick="simpan()">Unduh</button> <label class="btn" style="display:inline-block;margin:0">Muat<input type="file" accept=".json" hidden onchange="buka(this);$('#buku').close()"></label></span></div>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const KEY='spb-v1';
@@ -121,7 +131,7 @@ else if(rm||del){const k=(rm||del).split('.'),last=k.pop(),o=k.reduce((a,i)=>a[i
 else return;form();render()});
 function simpan(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download=`SPB_${D.tglKirim||'draft'}.json`;a.click()}
 async function buka(el){try{D={...kosong(),...JSON.parse(await el.files[0].text())};D.foto=D.foto.map((f,i)=>typeof f=='string'?{s:f,no:String(i+1)}:f);Object.assign(D,{secNama:'',secPos:'',secTgl:'',whNama:'',dhNama:'',pmNama:kosong().pmNama,fr:[]});form();render()}catch(e){alert('File data tidak valid.')}el.value=''}
-function baru(){if(confirm('Kosongkan semua isian?')){D=kosong();form();render()}}
+function baru(){if(confirm('Kosongkan semua isian?')){D=kosong();terakhir=JSON.stringify(D);form();render();$('#info').textContent=''}}
 form();render();
 const pas=()=>document.documentElement.style.setProperty('--z',Math.min(1,($('main').clientWidth-34)/1123));
 addEventListener('resize',pas);pas();
@@ -130,21 +140,29 @@ addEventListener('resize',pas);pas();
 const SB_URL='https://zdlofvynqxahbixemywt.supabase.co';   // https://xxxx.supabase.co
 const SB_KEY='sb_publishable_XWcJR6XV3ymR0Q8iVHKKGg_7OXwa9_-';   // anon / publishable key (JANGAN service_role)
 const sb=SB_URL&&SB_KEY&&window.supabase?supabase.createClient(SB_URL,SB_KEY):null;
-const cloud=$('#cloud'),info=t=>{const e=$('#info');if(e)e.textContent=t};
-async function panel(){
-if(!sb){cloud.innerHTML='<small>Cloud belum aktif (cek SB_URL, SB_KEY, dan internet).</small>';return}
-cloud.innerHTML='<select id="list" aria-label="Surat tersimpan"></select><button onclick="ambil()">Buka</button> <button class="main" onclick="kirim()">Simpan ke cloud</button> <small id="info"></small>';
-await daftar()}
-async function daftar(){const{data,error}=await sb.from('surat').select('id,no_aju,tgl').order('updated_at',{ascending:false}).limit(100);
-if(error)return info('Gagal memuat daftar: '+error.message);
-$('#list').innerHTML='<option value="">Pilih surat tersimpan</option>'+data.map(r=>`<option value="${r.id}">${esc(r.no_aju||'Tanpa nomor')} - ${tgl(r.tgl)}</option>`).join('')}
-async function kirim(){info('Menyimpan...');const{id,...isi}=D,row={no_aju:D.noAju,tgl:D.tglKirim||null,data:isi,updated_at:new Date().toISOString()};if(id)row.id=id;
+const info=t=>{$('#info').textContent=t};
+let daftarSurat=[],terakhir=JSON.stringify(kosong());
+async function buku(){$('#buku').showModal();$('#cari').value='';
+if(!sb){$('#isi').textContent='Cloud belum aktif. Cek koneksi internet, lalu muat ulang.';return}
+$('#isi').textContent='Memuat...';
+const{data,error}=await sb.from('surat').select('id,no_aju,tgl,tujuan:data->>tujuan,driver:data->>driver,items:data->items').order('updated_at',{ascending:false}).limit(200);
+if(error){$('#isi').textContent='Gagal memuat: '+error.message;return}
+daftarSurat=data;tabel()}
+function tabel(){const q=$('#cari').value.toLowerCase();
+const baris=daftarSurat.map(r=>({...r,barang:(r.items||[]).filter(i=>i.n).map(i=>`${i.n} (${i.q} ${i.s})`)})).filter(r=>[r.no_aju,r.tujuan,r.driver,tgl(r.tgl),...r.barang].join(' ').toLowerCase().includes(q));
+$('#isi').innerHTML=baris.length?`<table><tr><th style="width:17%">Tanggal</th><th style="width:12%">Nomor</th><th style="width:37%">Barang</th><th style="width:22%">Tujuan / pengemudi</th><th style="width:12%"></th></tr>${baris.map(r=>`<tr><td>${tgl(r.tgl)||'-'}</td><td>${esc(r.no_aju||'-')}</td><td>${r.barang.map(esc).join('<br>')||'-'}</td><td>${esc(r.tujuan||'-')}<br><small>${esc(r.driver)}</small></td><td><button class="main" data-id="${r.id}">Buka</button></td></tr>`).join('')}</table>`:'<p>Belum ada surat yang cocok.</p>'}
+$('#isi').addEventListener('click',e=>{if(e.target.dataset.id)ambil(e.target.dataset.id)});
+async function kirim(){if(!sb)return info('Cloud belum aktif.');
+if(!D.items.some(i=>i.n.trim()))return info('Isi minimal satu barang.');
+info('Menyimpan...');const{id,...isi}=D,row={no_aju:D.noAju,tgl:D.tglKirim||null,data:isi,updated_at:new Date().toISOString()};if(id)row.id=id;
 const{data,error}=await sb.from('surat').upsert(row).select('id').single();
 if(error)return info('Gagal menyimpan: '+error.message);
-D.id=data.id;render();await daftar();info('Tersimpan.')}
-async function ambil(){const id=$('#list').value;if(!id)return info('Pilih surat dulu.');
+D.id=data.id;render();terakhir=JSON.stringify(D);info('Tersimpan '+new Date().toLocaleTimeString('id-ID'))}
+async function ambil(id){if(JSON.stringify(D)!==terakhir&&!confirm('Perubahan belum disimpan. Tetap buka surat lain?'))return;
 const{data,error}=await sb.from('surat').select('id,data').eq('id',id).single();
-if(error)return info('Gagal membuka: '+error.message);
-D={...kosong(),...data.data,id:data.id};form();render();info('Dibuka.')}
-panel();
+if(error){$('#isi').textContent='Gagal membuka: '+error.message;return}
+D={...kosong(),...data.data,id:data.id};form();render();terakhir=JSON.stringify(D);$('#buku').close();info('Surat dibuka.')}
+// nama file PDF mengikuti judul halaman
+addEventListener('beforeprint',()=>{const no=D.noAju.trim().replace(/[\\/:*?"<>|]+/g,'-');document.title='Surat Pengeluaran Barang'+(no?' - No '+no:'')});
+addEventListener('afterprint',()=>{document.title='Surat Pengeluaran Barang'});
 </script></body></html>
