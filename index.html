@@ -129,15 +129,16 @@ addEventListener('resize',pas);pas();
 // ===== SUPABASE: isi dua baris ini =====
 const SB_URL='https://zdlofvynqxahbixemywt.supabase.co';   // https://xxxx.supabase.co
 const SB_KEY='sb_publishable_XWcJR6XV3ymR0Q8iVHKKGg_7OXwa9_-';   // anon / publishable key (JANGAN service_role)
+const AKUN='tim@cpe-epn.local'; // satu akun bersama, buat di Supabase
 const sb=SB_URL&&SB_KEY&&window.supabase?supabase.createClient(SB_URL,SB_KEY):null;
 const cloud=$('#cloud'),info=t=>{const e=$('#info');if(e)e.textContent=t};
 async function panel(){
 if(!sb){cloud.innerHTML='<small>Cloud belum aktif (cek SB_URL, SB_KEY, dan internet).</small>';return}
 const{data:{session}}=await sb.auth.getSession();
-if(!session){cloud.innerHTML='<input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password" aria-label="Password"><button onclick="masuk()">Masuk</button> <small id="info"></small>';return}
+if(!session){cloud.innerHTML='<input id="pw" type="password" placeholder="Password" aria-label="Password" onkeydown="if(event.key==&quot;Enter&quot;)masuk()"><button onclick="masuk()">Masuk</button> <small id="info"></small>';return}
 cloud.innerHTML='<select id="list" aria-label="Surat tersimpan"></select><button onclick="ambil()">Buka</button> <button class="main" onclick="kirim()">Simpan ke cloud</button> <button onclick="keluar()">Keluar</button> <small id="info"></small>';
 await daftar()}
-async function masuk(){const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?info('Gagal masuk: '+error.message):panel()}
+async function masuk(){const{error}=await sb.auth.signInWithPassword({email:AKUN,password:$('#pw').value});error?info('Gagal masuk: '+error.message):panel()}
 async function keluar(){await sb.auth.signOut();panel()}
 async function daftar(){const{data,error}=await sb.from('surat').select('id,no_aju,tgl').order('updated_at',{ascending:false}).limit(100);
 if(error)return info('Gagal memuat daftar: '+error.message);
